@@ -1,0 +1,9 @@
+{
+  "name": "Meenah Shawarma",
+  "short_name": "Meenah",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#17120F",
+  "theme_color": "#E05A2B",
+  "description": "Order flame-grilled shawarma, track delivery, and book bulk catering."
+}
