@@ -224,13 +224,19 @@ def confirm_draft_order(
             status_code=status.HTTP_409_CONFLICT,
             detail="Only DRAFT orders can be confirmed.",
         )
-    if order.expires_at and order.expires_at < datetime.now(timezone.utc):
-        order.status = OrderStatus.EXPIRED
-        db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_410_GONE,
-            detail="This draft order link has expired. Please place a new order.",
+    if order.expires_at:
+        expires_utc = (
+            order.expires_at
+            if order.expires_at.tzinfo is not None
+            else order.expires_at.replace(tzinfo=timezone.utc)
         )
+        if expires_utc < datetime.now(timezone.utc):
+            order.status = OrderStatus.EXPIRED
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_410_GONE,
+                detail="This draft order link has expired. Please place a new order.",
+            )
 
     if payload.items is not None:
         pricing = calculate_order_pricing(

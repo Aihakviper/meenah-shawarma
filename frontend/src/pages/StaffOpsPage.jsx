@@ -7,6 +7,7 @@ import {
   Clock,
   CreditCard,
   LogOut,
+  MessageSquareWarning,
   PackageCheck,
   Receipt,
   RefreshCw,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react'
 import RawMaterialInventoryPanel from '../components/RawMaterialInventoryPanel'
 import StaffLoginCard from '../components/StaffLoginCard'
+import WhatsAppReviewPanel from '../components/WhatsAppReviewPanel'
 import { useStore } from '../context/StoreContext'
 import { formatNaira } from '../services/api'
 
@@ -184,6 +186,14 @@ export default function StaffOpsPage() {
           >
             <Boxes size={14} style={{ verticalAlign: '-2px', marginRight: 6 }} />
             Raw Materials {lowStockCount > 0 ? `(${lowStockCount} Low)` : ''}
+          </button>
+          <button
+            type="button"
+            className={`cat-tab ${subTab === 'whatsapp_review' ? 'active' : ''}`}
+            onClick={() => setSubTab('whatsapp_review')}
+          >
+            <MessageSquareWarning size={14} style={{ verticalAlign: '-2px', marginRight: 6 }} />
+            WhatsApp Review
           </button>
         </div>
 
@@ -487,6 +497,9 @@ export default function StaffOpsPage() {
 
         {/* 4. Raw Material Inventory & Ledger */}
         {subTab === 'inventory' && <RawMaterialInventoryPanel />}
+
+        {/* 5. WhatsApp AI Human Review Inbox */}
+        {subTab === 'whatsapp_review' && <WhatsAppReviewPanel />}
       </div>
     </section>
   )

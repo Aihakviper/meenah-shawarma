@@ -157,3 +157,14 @@ export const recordCateringPaymentApi = (token, invoiceId, paymentAmount) =>
   })
 export const getCateringInvoicePdfUrl = (invoiceNumber) =>
   `${API_BASE_URL}/api/v1/catering/invoices/${encodeURIComponent(invoiceNumber)}/pdf`
+
+// --- AI WhatsApp Intake & Human Review (Phase 3) ---
+export const fetchWhatsAppReviewLogs = (token, needsHumanReview = null) => {
+  const qs =
+    needsHumanReview !== null ? `?needs_human_review=${needsHumanReview ? 'true' : 'false'}` : ''
+  return apiRequest(`/api/v1/admin/whatsapp/review${qs}`, { token })
+}
+export const resolveWhatsAppLogApi = (token, logId) =>
+  apiRequest(`/api/v1/admin/whatsapp/logs/${logId}/resolve`, { method: 'PATCH', token })
+export const simulateWhatsAppIntakeApi = (token, payload) =>
+  apiRequest('/api/v1/admin/whatsapp/simulate', { method: 'POST', token, body: payload })

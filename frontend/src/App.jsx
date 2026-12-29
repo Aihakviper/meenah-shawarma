@@ -10,9 +10,15 @@ import StaffOpsPage from './pages/StaffOpsPage'
 import StorefrontPage from './pages/StorefrontPage'
 import WhatsAppDraftPage from './pages/WhatsAppDraftPage'
 
+function getInitialRouteOrderCode() {
+  const match = window.location.pathname.match(/^\/o\/([A-Za-z0-9-]+)$/)
+  return match ? match[1].toUpperCase() : null
+}
+
 function AppContent() {
   const { toast } = useStore()
-  const [activeTab, setActiveTab] = useState('storefront')
+  const initialDraftCode = getInitialRouteOrderCode()
+  const [activeTab, setActiveTab] = useState(initialDraftCode ? 'whatsapp' : 'storefront')
   const [selectedItem, setSelectedItem] = useState(null)
   const [cartOpen, setCartOpen] = useState(false)
   const [transferOrderCode, setTransferOrderCode] = useState(null)
@@ -36,7 +42,10 @@ function AppContent() {
         )}
 
         {activeTab === 'whatsapp' && (
-          <WhatsAppDraftPage onOrderConfirmed={(code) => setTransferOrderCode(code)} />
+          <WhatsAppDraftPage
+            initialOrderCode={initialDraftCode}
+            onOrderConfirmed={(code) => setTransferOrderCode(code)}
+          />
         )}
 
         {activeTab === 'staff' && <StaffOpsPage />}

@@ -8,11 +8,19 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.routers import admin_inventory, admin_orders, auth, catering, public_orders
+from app.routers import (
+    admin_inventory,
+    admin_orders,
+    admin_whatsapp,
+    auth,
+    catering,
+    public_orders,
+    webhooks,
+)
 
 app = FastAPI(
     title=settings.APP_NAME,
-    version="0.3.0",
+    version="0.4.0",
 )
 
 app.add_middleware(
@@ -28,6 +36,8 @@ app.include_router(public_orders.router)
 app.include_router(admin_orders.router)
 app.include_router(admin_inventory.router)
 app.include_router(catering.router)
+app.include_router(webhooks.router)
+app.include_router(admin_whatsapp.router)
 
 if settings.STORAGE_BACKEND == "local":
     uploads_path = Path(settings.LOCAL_UPLOAD_DIR).resolve()

@@ -5,43 +5,169 @@ import {
   CheckCheck,
   Clock,
   ExternalLink,
+  Send,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
 import { useStore } from '../context/StoreContext'
 import { SAMPLE_WHATSAPP_DRAFT } from '../data/mockData'
-import { formatNaira } from '../services/api'
+import {
+  confirmDraftOrder,
+  fetchPublicOrder,
+  formatNaira,
+  simulateWhatsAppIntakeApi,
+} from '../services/api'
 
-export default function WhatsAppDraftPage({ onOrderConfirmed }) {
-  const { activeBranch, createOrder } = useStore()
+const PRESET_MESSAGES = [
+  {
+    label: 'Standard Order',
+    text: 'Salam Meenah, pls send 2 classic beef shawarma with extra cheese and 1 chilled zobo to Tarauni near NNPC',
+  },
+  {
+    label: 'Bulk Catering',
+    text: 'We need 150 mini shawarma packs for a wedding catering event in Kano next month',
+  },
+  {
+    label: 'Complaint (Handoff)',
+    text: 'My shawarma delivery arrived cold and late, please call me',
+  },
+  {
+    label: 'Greeting (Quota Saver)',
+    text: 'Good evening',
+  },
+]
+
+export default function WhatsAppDraftPage({ initialOrderCode = null, onOrderConfirmed }) {
+  const { apiMode, staffToken, staffUser, activeBranch, createOrder, refreshPublicOrder, showToast } =
+    useStore()
+
+  const [simMessage, setSimMessage] = useState(SAMPLE_WHATSAPP_DRAFT.rawMessage)
+  const [simPhone, setSimPhone] = useState('2348093217741')
+  const [simRunning, setSimRunning] = useState(false)
+  const [simResult, setSimResult] = useState(null)
+
+  const [liveDraft, setLiveDraft] = useState(null)
   const [customerName, setCustomerName] = useState('Halima Abdullahi')
   const [customerPhone, setCustomerPhone] = useState(SAMPLE_WHATSAPP_DRAFT.customerPhone)
   const [selectedZoneId, setSelectedZoneId] = useState(activeBranch.deliveryZones[0]?.id || '')
   const [deliveryAddress, setDeliveryAddress] = useState(SAMPLE_WHATSAPP_DRAFT.suggestedAddress)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     setSelectedZoneId(activeBranch.deliveryZones[0]?.id || '')
   }, [activeBranch])
 
+  // Load real /o/{code} draft from FastAPI when navigated via short link
+  useEffect(() => {
+    if (apiMode !== 'live' || !initialOrderCode) return
+    fetchPublicOrder(initialOrderCode)
+      .then((ord) => {
+        setLiveDraft(ord)
+        if (ord.customer_name) setCustomerName(ord.customer_name)
+        if (ord.delivery_address) setDeliveryAddress(ord.delivery_address)
+        const matchedZone = activeBranch.deliveryZones.find(
+          (z) => z.name === ord.delivery_zone_name,
+        )
+        if (matchedZone) setSelectedZoneId(matchedZone.id)
+      })
+      .catch(() => {})
+  }, [apiMode, initialOrderCode, activeBranch.deliveryZones])
+
+  const canSimulateLive =
+    apiMode === 'live' && staffToken && ['super_admin', 'branch_manager'].includes(staffUser?.role)
+
+  const handleSimulateLive = async (e) => {
+    e.preventDefault()
+    setError('')
+    if (!simMessage.trim()) return
+    setSimRunning(true)
+    try {
+      const res = await simulateWhatsAppIntakeApi(staffToken, {
+        sender_phone: simPhone.trim(),
+        message: simMessage.trim(),
+        message_type: 'text',
+      })
+      setSimResult(res)
+      if (res.draft_order_code) {
+        const ord = await fetchPublicOrder(res.draft_order_code)
+        setLiveDraft(ord)
+        setCustomerPhone(simPhone.trim())
+        if (ord.delivery_address) setDeliveryAddress(ord.delivery_address)
+        const matchedZone = activeBranch.deliveryZones.find(
+          (z) => z.name === ord.delivery_zone_name,
+        )
+        if (matchedZone) setSelectedZoneId(matchedZone.id)
+        showToast(`Created live DRAFT order ${res.draft_order_code} in PostgreSQL!`)
+      } else {
+        setLiveDraft(null)
+        showToast(`Triage result: ${res.log.triage_result}`)
+      }
+    } catch (err) {
+      setError(err.message || 'Simulation failed.')
+    } finally {
+      setSimRunning(false)
+    }
+  }
+
+  const activeDraftCode = liveDraft?.order_code || SAMPLE_WHATSAPP_DRAFT.orderCode
+  const activeItems = liveDraft
+    ? liveDraft.items.map((i) => ({
+        menuItemId: i.menu_item_id,
+        name: i.item_name_snapshot,
+        quantity: i.quantity,
+        unitPrice: Number(i.unit_price),
+        modifiers: (i.modifiers_json || []).map((m) => ({ name: m.name, price: Number(m.price || 0) })),
+        lineTotal: Number(i.line_total),
+      }))
+    : SAMPLE_WHATSAPP_DRAFT.extractedItems
+
   const selectedZone = activeBranch.deliveryZones.find((z) => z.id === selectedZoneId)
-  const subtotal = SAMPLE_WHATSAPP_DRAFT.extractedItems.reduce((sum, i) => sum + i.lineTotal, 0)
+  const subtotal = activeItems.reduce((sum, i) => sum + i.lineTotal, 0)
   const deliveryFee = Number(selectedZone?.fee || 0)
   const grandTotal = subtotal + deliveryFee
 
   const handleConfirmDraft = async (e) => {
     e.preventDefault()
-    const order = await createOrder({
-      orderCode: SAMPLE_WHATSAPP_DRAFT.orderCode,
-      customerName: customerName.trim() || 'WhatsApp Customer',
-      customerPhone: customerPhone.trim() || SAMPLE_WHATSAPP_DRAFT.customerPhone,
-      fulfillmentType: 'delivery',
-      deliveryZone: selectedZone,
-      deliveryAddress: deliveryAddress.trim(),
-      items: SAMPLE_WHATSAPP_DRAFT.extractedItems,
-      source: 'whatsapp_ai',
-    })
-    onOrderConfirmed(order.orderCode)
+    setError('')
+    setSubmitting(true)
+    try {
+      if (apiMode === 'live' && liveDraft && liveDraft.status === 'draft') {
+        const confirmed = await confirmDraftOrder(liveDraft.order_code, {
+          customer_name: customerName.trim(),
+          customer_phone: customerPhone.trim(),
+          fulfillment_type: 'delivery',
+          delivery_zone_id: selectedZone?.id || null,
+          delivery_address: deliveryAddress.trim(),
+        })
+        await refreshPublicOrder(confirmed.order_code)
+        showToast(`Draft ${confirmed.order_code} confirmed! Upload transfer receipt to pay.`)
+        onOrderConfirmed(confirmed.order_code)
+      } else {
+        const order = await createOrder({
+          orderCode: activeDraftCode,
+          customerName: customerName.trim() || 'WhatsApp Customer',
+          customerPhone: customerPhone.trim() || SAMPLE_WHATSAPP_DRAFT.customerPhone,
+          fulfillmentType: 'delivery',
+          deliveryZone: selectedZone,
+          deliveryAddress: deliveryAddress.trim(),
+          items: activeItems,
+          source: 'whatsapp_ai',
+        })
+        onOrderConfirmed(order.orderCode)
+      }
+    } catch (err) {
+      setError(err.message || 'Could not confirm draft order.')
+    } finally {
+      setSubmitting(false)
+    }
   }
+
+  const displayedConfidence = simResult?.log?.confidence_score ?? SAMPLE_WHATSAPP_DRAFT.confidenceScore
+  const displayedTriage = simResult?.log?.triage_result ?? SAMPLE_WHATSAPP_DRAFT.triageResult
+  const displayedReply =
+    simResult?.reply_text ||
+    `Wa alaikum salam! Your order draft (${activeDraftCode}) is ready:\n• 2× Classic Beef Shawarma (Extra Cheese) — ${formatNaira(8400)}\n• 1× Chilled Zobo — ${formatNaira(1000)}\nTotal: ${formatNaira(grandTotal)}\nhttps://meenah.ng/o/${activeDraftCode}`
 
   return (
     <section className="page-section">
@@ -53,17 +179,61 @@ export default function WhatsAppDraftPage({ onOrderConfirmed }) {
             </span>
             <h1 className="page-title">From WhatsApp DM to Paid Order in 15 Seconds</h1>
             <p className="page-subtitle">
-              Our triage filter ignores casual greetings (protecting your 1,000 free monthly Meta replies),
-              extracts real orders into structured drafts, and replies with a pre-filled checkout link.
+              Rule-based triage blocks greetings &amp; escalates complaints before calling the LLM,
+              extracts structured orders into PostgreSQL drafts, and replies with a short checkout link.
             </p>
           </div>
           <span className="badge badge-gold">
-            <Sparkles size={13} /> Confidence Score: {(SAMPLE_WHATSAPP_DRAFT.confidenceScore * 100).toFixed(0)}% (Auto-Draft)
+            <Sparkles size={13} /> {displayedTriage}
+            {displayedConfidence !== null && displayedConfidence !== undefined
+              ? ` · ${Math.round(displayedConfidence * 100)}%`
+              : ''}
           </span>
         </div>
 
+        {/* Live Backend AI Simulator Bar (when signed in on Live API) */}
+        {canSimulateLive && (
+          <form className="panel-card" style={{ marginBottom: 22 }} onSubmit={handleSimulateLive}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+              <strong>Live Phase 3 Pipeline Tester (Real Triage → Extractor → PostgreSQL Draft)</strong>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {PRESET_MESSAGES.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    className="btn btn-sm btn-outline"
+                    style={{ padding: '5px 10px', fontSize: '0.75rem' }}
+                    onClick={() => setSimMessage(preset.text)}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <input
+                className="input-control"
+                style={{ width: 170 }}
+                value={simPhone}
+                onChange={(e) => setSimPhone(e.target.value)}
+                placeholder="234809..."
+              />
+              <input
+                className="input-control"
+                style={{ flex: 1, minWidth: 240 }}
+                value={simMessage}
+                onChange={(e) => setSimMessage(e.target.value)}
+                placeholder="Type any Nigerian customer WhatsApp message..."
+              />
+              <button type="submit" className="btn btn-primary btn-sm" disabled={simRunning}>
+                <Send size={14} /> {simRunning ? 'Processing...' : 'Run Pipeline'}
+              </button>
+            </div>
+          </form>
+        )}
+
         <div className="two-col-grid">
-          {/* Left: WhatsApp Chat Simulation */}
+          {/* Left: WhatsApp Chat Preview */}
           <div className="wa-phone">
             <div className="wa-header">
               <div
@@ -90,11 +260,11 @@ export default function WhatsAppDraftPage({ onOrderConfirmed }) {
             <div className="wa-body">
               <div className="wa-bubble incoming">
                 <div style={{ fontWeight: 700, fontSize: '0.74rem', color: '#075e54', marginBottom: 4 }}>
-                  Customer ({SAMPLE_WHATSAPP_DRAFT.customerPhone})
+                  Customer ({simResult?.log?.sender_phone || SAMPLE_WHATSAPP_DRAFT.customerPhone})
                 </div>
-                {SAMPLE_WHATSAPP_DRAFT.rawMessage}
+                {simResult?.log?.raw_message || SAMPLE_WHATSAPP_DRAFT.rawMessage}
                 <div style={{ fontSize: '0.68rem', color: '#777', textAlign: 'right', marginTop: 4 }}>
-                  8:14 PM
+                  Just now
                 </div>
               </div>
 
@@ -112,52 +282,47 @@ export default function WhatsAppDraftPage({ onOrderConfirmed }) {
                   gap: 6,
                 }}
               >
-                <Sparkles size={12} /> AI extracted 2 items · DB verified stock &amp; pricing
+                <Sparkles size={12} /> {displayedTriage}
               </div>
 
-              <div className="wa-bubble outgoing">
-                <div style={{ fontWeight: 700, marginBottom: 6 }}>
-                  Wa alaikum salam! Your order draft is ready 🔥
+              {displayedReply && (
+                <div className="wa-bubble outgoing" style={{ whiteSpace: 'pre-line' }}>
+                  {displayedReply}
+                  {liveDraft && (
+                    <div
+                      style={{
+                        marginTop: 8,
+                        background: '#fff',
+                        borderRadius: 10,
+                        padding: '8px 10px',
+                        border: '1px solid #cce3bd',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        fontSize: '0.8rem',
+                        fontWeight: 700,
+                        color: '#075e54',
+                      }}
+                    >
+                      <span>/o/{liveDraft.order_code}</span>
+                      <ExternalLink size={14} />
+                    </div>
+                  )}
+                  <div
+                    style={{
+                      fontSize: '0.68rem',
+                      color: '#557055',
+                      display: 'flex',
+                      justifyContent: 'flex-end',
+                      alignItems: 'center',
+                      gap: 4,
+                      marginTop: 5,
+                    }}
+                  >
+                    Just now <CheckCheck size={14} color="#34b7f1" />
+                  </div>
                 </div>
-                <div style={{ fontSize: '0.84rem', marginBottom: 8 }}>
-                  • 2× Classic Grilled Beef Shawarma (Extra Cheese, Spicy) — {formatNaira(8400)}
-                  <br />• 1× Chilled Pineapple Zobo (500ml) — {formatNaira(1000)}
-                  <br />• Zone: {selectedZone?.name} ({formatNaira(deliveryFee)})
-                  <br />
-                  <strong>Total: {formatNaira(grandTotal)}</strong>
-                </div>
-                <div
-                  style={{
-                    background: '#fff',
-                    borderRadius: 10,
-                    padding: '9px 12px',
-                    border: '1px solid #cce3bd',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                    fontSize: '0.82rem',
-                    fontWeight: 700,
-                    color: '#075e54',
-                  }}
-                >
-                  <span>https://meenah.ng/o/{SAMPLE_WHATSAPP_DRAFT.orderCode}</span>
-                  <ExternalLink size={14} />
-                </div>
-                <div
-                  style={{
-                    fontSize: '0.68rem',
-                    color: '#557055',
-                    display: 'flex',
-                    justifyContent: 'flex-end',
-                    alignItems: 'center',
-                    gap: 4,
-                    marginTop: 5,
-                  }}
-                >
-                  8:14 PM <CheckCheck size={14} color="#34b7f1" />
-                </div>
-              </div>
+              )}
             </div>
           </div>
 
@@ -175,10 +340,10 @@ export default function WhatsAppDraftPage({ onOrderConfirmed }) {
               }}
             >
               <div>
-                <div className="menu-card-cat">Pre-filled Checkout Link</div>
-                <h3 style={{ margin: 0, fontSize: '1.2rem' }}>
-                  /o/{SAMPLE_WHATSAPP_DRAFT.orderCode}
-                </h3>
+                <div className="menu-card-cat">
+                  {liveDraft ? 'Live PostgreSQL Draft Link' : 'Pre-filled Checkout Link'}
+                </div>
+                <h3 style={{ margin: 0, fontSize: '1.2rem' }}>/o/{activeDraftCode}</h3>
               </div>
               <span className="badge badge-warning">
                 <Clock size={12} /> {SAMPLE_WHATSAPP_DRAFT.expiresInText}
@@ -186,9 +351,9 @@ export default function WhatsAppDraftPage({ onOrderConfirmed }) {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
-              {SAMPLE_WHATSAPP_DRAFT.extractedItems.map((item) => (
+              {activeItems.map((item, idx) => (
                 <div
-                  key={item.menuItemId}
+                  key={`${item.menuItemId}-${idx}`}
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
@@ -202,7 +367,7 @@ export default function WhatsAppDraftPage({ onOrderConfirmed }) {
                     <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
                       {item.quantity}× {item.name}
                     </div>
-                    {item.modifiers.length > 0 && (
+                    {item.modifiers?.length > 0 && (
                       <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                         {item.modifiers.map((m) => m.name).join(' · ')}
                       </div>
@@ -267,6 +432,12 @@ export default function WhatsAppDraftPage({ onOrderConfirmed }) {
               />
             </div>
 
+            {error && (
+              <div style={{ color: 'var(--danger)', fontSize: '0.82rem', fontWeight: 600, marginBottom: 12 }}>
+                {error}
+              </div>
+            )}
+
             <div
               style={{
                 display: 'flex',
@@ -285,8 +456,9 @@ export default function WhatsAppDraftPage({ onOrderConfirmed }) {
               </div>
             </div>
 
-            <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-              Confirm Order &amp; Pay via Bank Transfer <ArrowRight size={17} />
+            <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting}>
+              {submitting ? 'Confirming...' : 'Confirm Order & Pay via Bank Transfer'}{' '}
+              <ArrowRight size={17} />
             </button>
           </form>
         </div>
