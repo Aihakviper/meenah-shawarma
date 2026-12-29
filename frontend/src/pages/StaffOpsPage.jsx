@@ -11,12 +11,14 @@ import {
   PackageCheck,
   Receipt,
   RefreshCw,
+  Settings,
   ToggleLeft,
   ToggleRight,
   Wifi,
   WifiOff,
   XCircle,
 } from 'lucide-react'
+import AdminManagementPanel from '../components/AdminManagementPanel'
 import RawMaterialInventoryPanel from '../components/RawMaterialInventoryPanel'
 import StaffLoginCard from '../components/StaffLoginCard'
 import WhatsAppReviewPanel from '../components/WhatsAppReviewPanel'
@@ -194,6 +196,14 @@ export default function StaffOpsPage() {
           >
             <MessageSquareWarning size={14} style={{ verticalAlign: '-2px', marginRight: 6 }} />
             WhatsApp Review
+          </button>
+          <button
+            type="button"
+            className={`cat-tab ${subTab === 'admin_setup' ? 'active' : ''}`}
+            onClick={() => setSubTab('admin_setup')}
+          >
+            <Settings size={14} style={{ verticalAlign: '-2px', marginRight: 6 }} />
+            Admin Setup
           </button>
         </div>
 
@@ -500,6 +510,9 @@ export default function StaffOpsPage() {
 
         {/* 5. WhatsApp AI Human Review Inbox */}
         {subTab === 'whatsapp_review' && <WhatsAppReviewPanel />}
+
+        {/* 6. Admin Setup (Branches, Zones, Menu, Recipes, Staff) */}
+        {subTab === 'admin_setup' && <AdminManagementPanel />}
       </div>
     </section>
   )

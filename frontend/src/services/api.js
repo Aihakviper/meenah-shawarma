@@ -168,3 +168,36 @@ export const resolveWhatsAppLogApi = (token, logId) =>
   apiRequest(`/api/v1/admin/whatsapp/logs/${logId}/resolve`, { method: 'PATCH', token })
 export const simulateWhatsAppIntakeApi = (token, payload) =>
   apiRequest('/api/v1/admin/whatsapp/simulate', { method: 'POST', token, body: payload })
+
+// --- Admin Management CRUD (Branches, Zones, Menu, Recipes, Staff) ---
+export const fetchAdminBranches = (token) => apiRequest('/api/v1/admin/branches', { token })
+export const createAdminBranch = (token, payload) =>
+  apiRequest('/api/v1/admin/branches', { method: 'POST', token, body: payload })
+export const updateAdminBranch = (token, branchId, payload) =>
+  apiRequest(`/api/v1/admin/branches/${branchId}`, { method: 'PATCH', token, body: payload })
+export const createDeliveryZoneApi = (token, branchId, payload) =>
+  apiRequest(`/api/v1/admin/branches/${branchId}/zones`, { method: 'POST', token, body: payload })
+export const updateDeliveryZoneApi = (token, branchId, zoneId, payload) =>
+  apiRequest(`/api/v1/admin/branches/${branchId}/zones/${zoneId}`, {
+    method: 'PATCH',
+    token,
+    body: payload,
+  })
+export const fetchAdminMenuItems = (token) => apiRequest('/api/v1/admin/menu-items', { token })
+export const createAdminMenuItem = (token, payload) =>
+  apiRequest('/api/v1/admin/menu-items', { method: 'POST', token, body: payload })
+export const updateAdminMenuItem = (token, itemId, payload) =>
+  apiRequest(`/api/v1/admin/menu-items/${itemId}`, { method: 'PATCH', token, body: payload })
+export const fetchMenuItemRecipe = (token, itemId) =>
+  apiRequest(`/api/v1/admin/menu-items/${itemId}/recipe`, { token })
+export const replaceMenuItemRecipe = (token, itemId, ingredients) =>
+  apiRequest(`/api/v1/admin/menu-items/${itemId}/recipe`, {
+    method: 'PUT',
+    token,
+    body: { ingredients },
+  })
+export const fetchAdminStaffUsers = (token) => apiRequest('/api/v1/admin/users', { token })
+export const createAdminStaffUser = (token, payload) =>
+  apiRequest('/api/v1/admin/users', { method: 'POST', token, body: payload })
+export const updateAdminStaffUser = (token, userId, payload) =>
+  apiRequest(`/api/v1/admin/users/${userId}`, { method: 'PATCH', token, body: payload })

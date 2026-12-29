@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_db
 from app.routers import (
+    admin_catalog,
     admin_inventory,
     admin_orders,
     admin_whatsapp,
@@ -20,7 +21,7 @@ from app.routers import (
 
 app = FastAPI(
     title=settings.APP_NAME,
-    version="0.4.0",
+    version="0.5.0",
 )
 
 app.add_middleware(
@@ -35,6 +36,7 @@ app.include_router(auth.router)
 app.include_router(public_orders.router)
 app.include_router(admin_orders.router)
 app.include_router(admin_inventory.router)
+app.include_router(admin_catalog.router)
 app.include_router(catering.router)
 app.include_router(webhooks.router)
 app.include_router(admin_whatsapp.router)
