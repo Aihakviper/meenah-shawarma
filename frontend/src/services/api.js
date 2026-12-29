@@ -141,3 +141,19 @@ export const recordInventoryMovementApi = (token, branchId, rawMaterialId, paylo
   })
 export const fetchInventoryMovements = (token, branchId, limit = 40) =>
   apiRequest(`/api/v1/admin/branches/${branchId}/inventory/movements?limit=${limit}`, { token })
+
+// --- Bulk Catering Invoices (Phase 2) ---
+export const fetchCateringInvoices = (token, branchId = null) => {
+  const qs = branchId ? `?branch_id=${encodeURIComponent(branchId)}` : ''
+  return apiRequest(`/api/v1/admin/catering/invoices${qs}`, { token })
+}
+export const createCateringInvoiceApi = (token, payload) =>
+  apiRequest('/api/v1/admin/catering/invoices', { method: 'POST', token, body: payload })
+export const recordCateringPaymentApi = (token, invoiceId, paymentAmount) =>
+  apiRequest(`/api/v1/admin/catering/invoices/${invoiceId}/payment`, {
+    method: 'PATCH',
+    token,
+    body: { payment_amount: Number(paymentAmount) },
+  })
+export const getCateringInvoicePdfUrl = (invoiceNumber) =>
+  `${API_BASE_URL}/api/v1/catering/invoices/${encodeURIComponent(invoiceNumber)}/pdf`
