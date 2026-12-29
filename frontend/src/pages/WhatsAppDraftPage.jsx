@@ -28,9 +28,9 @@ export default function WhatsAppDraftPage({ onOrderConfirmed }) {
   const deliveryFee = Number(selectedZone?.fee || 0)
   const grandTotal = subtotal + deliveryFee
 
-  const handleConfirmDraft = (e) => {
+  const handleConfirmDraft = async (e) => {
     e.preventDefault()
-    const order = createOrder({
+    const order = await createOrder({
       orderCode: SAMPLE_WHATSAPP_DRAFT.orderCode,
       customerName: customerName.trim() || 'WhatsApp Customer',
       customerPhone: customerPhone.trim() || SAMPLE_WHATSAPP_DRAFT.customerPhone,

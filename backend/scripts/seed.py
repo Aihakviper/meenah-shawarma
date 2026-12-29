@@ -82,15 +82,51 @@ def seed() -> None:
 
         # 3. Seed sample menu items
         sample_items = [
-            ("Shawarma", "Classic Beef Shawarma", "Spiced grilled beef wrap with creamy garlic sauce.", Decimal("3500.00")),
-            ("Shawarma", "Classic Chicken Shawarma", "Tender grilled chicken wrap with fresh veggies.", Decimal("3500.00")),
-            ("Shawarma", "Jumbo Mixed Shawarma", "Loaded beef & chicken wrap with double sausage.", Decimal("5000.00")),
-            ("Sides", "Loaded Shawarma Fries", "Crispy fries topped with shawarma strips & sauce.", Decimal("3000.00")),
-            ("Drinks", "Chilled Zobo (500ml)", "House-brewed spiced hibiscus drink.", Decimal("1000.00")),
-            ("Drinks", "Bottled Water (75cl)", "Chilled table water.", Decimal("400.00")),
+            (
+                "Shawarma",
+                "Classic Beef Shawarma",
+                "Spiced grilled beef wrap with creamy garlic sauce.",
+                Decimal("3500.00"),
+                "/images/classic-shawarma.jpg",
+            ),
+            (
+                "Shawarma",
+                "Classic Chicken Shawarma",
+                "Tender grilled chicken wrap with fresh veggies.",
+                Decimal("3500.00"),
+                "/images/classic-shawarma.jpg",
+            ),
+            (
+                "Shawarma",
+                "Jumbo Mixed Shawarma",
+                "Loaded beef & chicken wrap with double sausage.",
+                Decimal("5000.00"),
+                "/images/hero-shawarma.jpg",
+            ),
+            (
+                "Sides",
+                "Loaded Shawarma Fries",
+                "Crispy fries topped with shawarma strips & sauce.",
+                Decimal("3000.00"),
+                "/images/loaded-fries.jpg",
+            ),
+            (
+                "Drinks",
+                "Chilled Zobo (500ml)",
+                "House-brewed spiced hibiscus drink.",
+                Decimal("1000.00"),
+                "/images/chilled-zobo.jpg",
+            ),
+            (
+                "Drinks",
+                "Bottled Water (75cl)",
+                "Chilled table water.",
+                Decimal("400.00"),
+                "/images/chilled-zobo.jpg",
+            ),
         ]
         menu_items: list[MenuItem] = []
-        for category, name, description, price in sample_items:
+        for category, name, description, price, image_url in sample_items:
             item = db.scalar(select(MenuItem).where(MenuItem.name == name))
             if item is None:
                 item = MenuItem(
@@ -98,10 +134,13 @@ def seed() -> None:
                     name=name,
                     description=description,
                     base_price=price,
+                    image_url=image_url,
                     is_active=True,
                 )
                 db.add(item)
                 db.flush()
+            elif not item.image_url:
+                item.image_url = image_url
             menu_items.append(item)
 
         # 4. Ensure BranchMenuStock rows exist for Kano Main

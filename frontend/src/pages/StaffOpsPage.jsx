@@ -1,16 +1,23 @@
 import { useState } from 'react'
 import {
   ArrowRight,
+  Boxes,
   CheckCircle2,
   ChefHat,
   Clock,
   CreditCard,
+  LogOut,
   PackageCheck,
   Receipt,
+  RefreshCw,
   ToggleLeft,
   ToggleRight,
+  Wifi,
+  WifiOff,
   XCircle,
 } from 'lucide-react'
+import RawMaterialInventoryPanel from '../components/RawMaterialInventoryPanel'
+import StaffLoginCard from '../components/StaffLoginCard'
 import { useStore } from '../context/StoreContext'
 import { formatNaira } from '../services/api'
 
@@ -23,15 +30,32 @@ const KITCHEN_STATUS_META = {
 
 export default function StaffOpsPage() {
   const {
+    apiMode,
+    loadLiveBranches,
+    staffUser,
+    logoutStaff,
+    refreshStaffData,
     activeBranch,
     orders,
     menu,
+    rawMaterials,
     isItemAvailable,
     toggleItemStock,
     verifyOrderTransfer,
     advanceKitchenStatus,
   } = useStore()
   const [subTab, setSubTab] = useState('cashier')
+
+  // Require real JWT sign-in when connected to live FastAPI backend
+  if (apiMode === 'live' && !staffUser) {
+    return (
+      <section className="page-section">
+        <div className="container">
+          <StaffLoginCard />
+        </div>
+      </section>
+    )
+  }
 
   const branchOrders = orders.filter((o) => o.branchId === activeBranch.id)
   const cashierQueue = branchOrders.filter((o) => o.status === 'awaiting_verification')
@@ -41,20 +65,55 @@ export default function StaffOpsPage() {
   const verifiedRevenue = branchOrders
     .filter((o) => o.paymentStatus === 'paid')
     .reduce((sum, o) => sum + o.totalAmount, 0)
-  const inStockCount = menu.filter((item) => isItemAvailable(item.id)).length
+  const lowStockCount = rawMaterials.filter(
+    (r) => (r.branchId === activeBranch.id || apiMode === 'live') && r.isLowStock,
+  ).length
 
   return (
     <section className="page-section">
       <div className="container">
         <div className="page-header">
           <div>
-            <span className="badge badge-dark" style={{ marginBottom: 8 }}>
-              Branch-Isolated Operations · {activeBranch.name}
-            </span>
-            <h1 className="page-title">Cashier, Kitchen &amp; Live Stock Control</h1>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+              <span className="badge badge-dark">
+                Branch-Isolated Operations · {activeBranch.name}
+              </span>
+              {apiMode === 'live' ? (
+                <span className="badge badge-success">
+                  <Wifi size={12} /> Live FastAPI Connected
+                </span>
+              ) : (
+                <span className="badge badge-warning">
+                  <WifiOff size={12} /> Offline Demo Mode
+                </span>
+              )}
+              {staffUser && (
+                <span className="badge badge-info" style={{ textTransform: 'capitalize' }}>
+                  {staffUser.name} ({staffUser.role.replaceAll('_', ' ')})
+                </span>
+              )}
+            </div>
+            <h1 className="page-title">Cashier, Kitchen, Stock &amp; Raw Materials</h1>
             <p className="page-subtitle">
-              Kitchen only sees verified paid orders. Stock toggles update the customer storefront immediately.
+              Kitchen sees verified paid orders only. Approving transfers auto-deducts recipe raw materials.
             </p>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {apiMode === 'live' ? (
+              <>
+                <button type="button" className="btn btn-sm btn-outline" onClick={refreshStaffData}>
+                  <RefreshCw size={14} /> Refresh
+                </button>
+                <button type="button" className="btn btn-sm btn-danger-soft" onClick={logoutStaff}>
+                  <LogOut size={14} /> Sign Out
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn btn-sm btn-outline" onClick={loadLiveBranches}>
+                <RefreshCw size={14} /> Connect Live API
+              </button>
+            )}
           </div>
         </div>
 
@@ -62,7 +121,10 @@ export default function StaffOpsPage() {
         <div className="kpi-grid">
           <div className="kpi-card">
             <div className="kpi-label">Pending Receipts</div>
-            <div className="kpi-value" style={{ color: cashierQueue.length > 0 ? 'var(--accent)' : 'var(--success)' }}>
+            <div
+              className="kpi-value"
+              style={{ color: cashierQueue.length > 0 ? 'var(--accent)' : 'var(--success)' }}
+            >
               {cashierQueue.length}
             </div>
           </div>
@@ -79,9 +141,12 @@ export default function StaffOpsPage() {
             </div>
           </div>
           <div className="kpi-card">
-            <div className="kpi-label">Menu Availability</div>
-            <div className="kpi-value">
-              {inStockCount} / {menu.length}
+            <div className="kpi-label">Low Raw Materials</div>
+            <div
+              className="kpi-value"
+              style={{ color: lowStockCount > 0 ? 'var(--danger)' : 'var(--success)' }}
+            >
+              {lowStockCount}
             </div>
           </div>
         </div>
@@ -110,7 +175,15 @@ export default function StaffOpsPage() {
             onClick={() => setSubTab('stock')}
           >
             <PackageCheck size={14} style={{ verticalAlign: '-2px', marginRight: 6 }} />
-            In Stock / Sold Out Toggles
+            Menu In Stock / Sold Out
+          </button>
+          <button
+            type="button"
+            className={`cat-tab ${subTab === 'inventory' ? 'active' : ''}`}
+            onClick={() => setSubTab('inventory')}
+          >
+            <Boxes size={14} style={{ verticalAlign: '-2px', marginRight: 6 }} />
+            Raw Materials {lowStockCount > 0 ? `(${lowStockCount} Low)` : ''}
           </button>
         </div>
 
@@ -122,15 +195,13 @@ export default function StaffOpsPage() {
                 <CheckCircle2 size={36} color="var(--success)" style={{ margin: '0 auto 10px' }} />
                 <h3 style={{ margin: '0 0 6px' }}>All transfers verified!</h3>
                 <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-                  Place an order on the Storefront or WhatsApp AI tab and upload a receipt to watch it
-                  land here live.
+                  Place an order on the Storefront and upload a receipt to watch it land here live.
                 </p>
               </div>
             ) : (
               cashierQueue.map((order) => (
                 <div key={order.id} className="panel-card">
                   <div className="two-col-grid" style={{ gap: 20 }}>
-                    {/* Order Summary */}
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
                         <strong style={{ fontSize: '1.15rem', fontFamily: 'var(--font-display)' }}>
@@ -186,7 +257,6 @@ export default function StaffOpsPage() {
                       </div>
                     </div>
 
-                    {/* Side-by-side Receipt Preview & Actions */}
                     <div
                       style={{
                         background: '#1a1411',
@@ -206,7 +276,7 @@ export default function StaffOpsPage() {
                             Uploaded Receipt Proof
                           </span>
                           <span style={{ fontSize: '0.74rem', color: '#bfb2a8' }}>
-                            {order.receiptMock?.time || 'Just now'}
+                            {order.receiptMock?.time || order.createdAt}
                           </span>
                         </div>
 
@@ -216,7 +286,7 @@ export default function StaffOpsPage() {
                             alt="Uploaded transfer receipt"
                             style={{
                               width: '100%',
-                              maxHeight: 160,
+                              maxHeight: 170,
                               objectFit: 'contain',
                               borderRadius: 10,
                               marginTop: 10,
@@ -236,12 +306,14 @@ export default function StaffOpsPage() {
                           >
                             <div style={{ color: '#bfb2a8', fontSize: '0.74rem' }}>Sender / File</div>
                             <div style={{ fontWeight: 700, marginBottom: 8 }}>
-                              {order.receiptMock?.bankSender}
+                              {order.receiptMock?.bankSender || 'Uploaded Receipt'}
                             </div>
                             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                              <span style={{ color: '#bfb2a8' }}>Ref: {order.receiptMock?.reference}</span>
+                              <span style={{ color: '#bfb2a8' }}>
+                                Ref: {order.receiptMock?.reference || order.orderCode}
+                              </span>
                               <strong style={{ color: '#30d17b' }}>
-                                {formatNaira(order.receiptMock?.amountShown)}
+                                {formatNaira(order.receiptMock?.amountShown || order.totalAmount)}
                               </strong>
                             </div>
                           </div>
@@ -282,85 +354,96 @@ export default function StaffOpsPage() {
         {/* 2. Kitchen Board */}
         {subTab === 'kitchen' && (
           <div className="menu-grid">
-            {kitchenQueue.map((order) => {
-              const meta = KITCHEN_STATUS_META[order.status] || KITCHEN_STATUS_META.preparing
-              return (
-                <div key={order.id} className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ fontFamily: 'var(--font-display)', fontSize: '1.15rem' }}>
-                      {order.orderCode}
-                    </strong>
-                    <span className={`badge ${meta.badge}`}>{meta.label}</span>
-                  </div>
-
-                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <Clock size={14} /> {order.createdAt} ·{' '}
-                    <strong style={{ color: 'var(--text-dark)' }}>
-                      {order.fulfillmentType === 'delivery' ? order.deliveryZoneName : 'Pickup'}
-                    </strong>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
-                    {order.items.map((item, idx) => (
-                      <div
-                        key={`${item.name}-${idx}`}
-                        style={{ background: 'var(--bg-cream)', padding: '10px 12px', borderRadius: 10 }}
-                      >
-                        <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
-                          {item.quantity}× {item.name}
-                        </div>
-                        {item.modifiers?.length > 0 && (
-                          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                            {item.modifiers.map((m) => m.name).join(' · ')}
-                          </div>
-                        )}
-                        {item.specialInstructions && (
-                          <div
-                            style={{
-                              fontSize: '0.76rem',
-                              fontWeight: 700,
-                              color: '#9e6508',
-                              background: 'var(--gold-soft)',
-                              padding: '4px 8px',
-                              borderRadius: 6,
-                              marginTop: 6,
-                            }}
-                          >
-                            Note: {item.specialInstructions}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-
-                  {meta.nextLabel ? (
-                    <button
-                      type="button"
-                      className="btn btn-dark"
-                      style={{ width: '100%' }}
-                      onClick={() => advanceKitchenStatus(order.id)}
-                    >
-                      {meta.nextLabel} <ArrowRight size={16} />
-                    </button>
-                  ) : (
-                    <div style={{ textAlign: 'center', fontSize: '0.82rem', fontWeight: 700, color: 'var(--success)' }}>
-                      Completed &amp; Logged
+            {kitchenQueue.length === 0 ? (
+              <div className="panel-card" style={{ gridColumn: '1 / -1', textAlign: 'center', padding: 36 }}>
+                <p style={{ margin: 0, color: 'var(--text-muted)' }}>
+                  No verified orders on the kitchen screen yet.
+                </p>
+              </div>
+            ) : (
+              kitchenQueue.map((order) => {
+                const meta = KITCHEN_STATUS_META[order.status] || KITCHEN_STATUS_META.preparing
+                const nextBtnLabel =
+                  order.status === 'ready' && order.fulfillmentType === 'pickup'
+                    ? 'Mark Picked Up / Delivered'
+                    : meta.nextLabel
+                return (
+                  <div key={order.id} className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <strong style={{ fontFamily: 'var(--font-display)', fontSize: '1.15rem' }}>
+                        {order.orderCode}
+                      </strong>
+                      <span className={`badge ${meta.badge}`}>{meta.label}</span>
                     </div>
-                  )}
-                </div>
-              )
-            })}
+
+                    <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <Clock size={14} /> {order.createdAt} ·{' '}
+                      <strong style={{ color: 'var(--text-dark)' }}>
+                        {order.fulfillmentType === 'delivery' ? order.deliveryZoneName : 'Pickup'}
+                      </strong>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+                      {order.items.map((item, idx) => (
+                        <div
+                          key={`${item.name}-${idx}`}
+                          style={{ background: 'var(--bg-cream)', padding: '10px 12px', borderRadius: 10 }}
+                        >
+                          <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
+                            {item.quantity}× {item.name}
+                          </div>
+                          {item.modifiers?.length > 0 && (
+                            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                              {item.modifiers.map((m) => m.name).join(' · ')}
+                            </div>
+                          )}
+                          {item.specialInstructions && (
+                            <div
+                              style={{
+                                fontSize: '0.76rem',
+                                fontWeight: 700,
+                                color: '#9e6508',
+                                background: 'var(--gold-soft)',
+                                padding: '4px 8px',
+                                borderRadius: 6,
+                                marginTop: 6,
+                              }}
+                            >
+                              Note: {item.specialInstructions}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    {nextBtnLabel ? (
+                      <button
+                        type="button"
+                        className="btn btn-dark"
+                        style={{ width: '100%' }}
+                        onClick={() => advanceKitchenStatus(order.id)}
+                      >
+                        {nextBtnLabel} <ArrowRight size={16} />
+                      </button>
+                    ) : (
+                      <div style={{ textAlign: 'center', fontSize: '0.82rem', fontWeight: 700, color: 'var(--success)' }}>
+                        Completed &amp; Logged
+                      </div>
+                    )}
+                  </div>
+                )
+              })
+            )}
           </div>
         )}
 
-        {/* 3. Live Stock Toggles */}
+        {/* 3. Live Menu Stock Toggles */}
         {subTab === 'stock' && (
           <div className="panel-card">
             <div style={{ marginBottom: 14 }}>
               <h3 style={{ margin: '0 0 4px' }}>Branch Stock Toggles ({activeBranch.name})</h3>
               <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                Flip any item to <strong>Sold Out</strong> and switch back to the Storefront tab to
-                see it disabled instantly.
+                Flip any item to <strong>Sold Out</strong> to immediately disable it on the Storefront.
               </p>
             </div>
 
@@ -401,6 +484,9 @@ export default function StaffOpsPage() {
             </div>
           </div>
         )}
+
+        {/* 4. Raw Material Inventory & Ledger */}
+        {subTab === 'inventory' && <RawMaterialInventoryPanel />}
       </div>
     </section>
   )

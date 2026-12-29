@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
   Check,
@@ -6,6 +6,7 @@ import {
   Clock,
   Copy,
   FileCheck,
+  RefreshCw,
   Sparkles,
   Upload,
   X,
@@ -22,8 +23,17 @@ const STATUS_STEPS = [
 ]
 
 export default function OrderTransferModal({ orderCode, onClose, onJumpToStaff }) {
-  const { orders, branches, uploadOrderReceipt, showToast } = useStore()
+  const { apiMode, orders, branches, uploadOrderReceipt, refreshPublicOrder, showToast } = useStore()
   const [copied, setCopied] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState('')
+
+  useEffect(() => {
+    if (apiMode !== 'live' || !orderCode) return undefined
+    refreshPublicOrder(orderCode)
+    const timer = window.setInterval(() => refreshPublicOrder(orderCode), 10000)
+    return () => window.clearInterval(timer)
+  }, [apiMode, orderCode, refreshPublicOrder])
 
   const order = orders.find((o) => o.orderCode === orderCode)
   if (!order) return null
@@ -45,15 +55,25 @@ export default function OrderTransferModal({ orderCode, onClose, onJumpToStaff }
     setTimeout(() => setCopied(false), 2400)
   }
 
-  const handleFileChange = (e) => {
+  const handleFileChange = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
-    const previewUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : null
-    uploadOrderReceipt(order.orderCode, { fileName: file.name, previewUrl })
+    setUploadError('')
+    setUploading(true)
+    try {
+      const previewUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : null
+      await uploadOrderReceipt(order.orderCode, { file, fileName: file.name, previewUrl })
+    } catch (err) {
+      setUploadError(err.message || 'Receipt upload failed.')
+    } finally {
+      setUploading(false)
+    }
   }
 
-  const handleSampleReceipt = () => {
-    uploadOrderReceipt(order.orderCode, {
+  const handleSampleReceipt = async () => {
+    setUploadError('')
+    await uploadOrderReceipt(order.orderCode, {
+      file: null,
       fileName: 'OPay_Transfer_Receipt.jpg',
       previewUrl: null,
     })
@@ -166,32 +186,41 @@ export default function OrderTransferModal({ orderCode, onClose, onJumpToStaff }
           {/* Receipt Upload / Status View */}
           {order.status === 'awaiting_transfer' ? (
             <div>
-              <label className="upload-zone" style={{ display: 'block' }}>
+              <label className="upload-zone" style={{ display: 'block', opacity: uploading ? 0.65 : 1 }}>
                 <input
                   type="file"
                   accept="image/*,.pdf"
                   style={{ display: 'none' }}
+                  disabled={uploading}
                   onChange={handleFileChange}
                 />
                 <Upload size={26} color="var(--accent)" style={{ margin: '0 auto 8px' }} />
                 <div style={{ fontWeight: 700, fontSize: '0.94rem', marginBottom: 4 }}>
-                  Upload Bank Transfer Receipt
+                  {uploading ? 'Uploading Receipt...' : 'Upload Bank Transfer Receipt'}
                 </div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
                   Tap to pick screenshot or PDF (OPay, PalmPay, GTBank, Kuda · Max 5MB)
                 </div>
               </label>
 
-              <div style={{ textAlign: 'center', marginTop: 12 }}>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-outline"
-                  onClick={handleSampleReceipt}
-                >
-                  <Sparkles size={14} color="var(--accent)" />
-                  Demo Shortcut: Simulate Receipt Upload
-                </button>
-              </div>
+              {uploadError && (
+                <div style={{ color: 'var(--danger)', fontSize: '0.82rem', fontWeight: 600, marginTop: 10 }}>
+                  {uploadError}
+                </div>
+              )}
+
+              {apiMode !== 'live' && (
+                <div style={{ textAlign: 'center', marginTop: 12 }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline"
+                    onClick={handleSampleReceipt}
+                  >
+                    <Sparkles size={14} color="var(--accent)" />
+                    Demo Shortcut: Simulate Receipt Upload
+                  </button>
+                </div>
+              )}
             </div>
           ) : order.status === 'awaiting_verification' ? (
             <div
@@ -206,16 +235,27 @@ export default function OrderTransferModal({ orderCode, onClose, onJumpToStaff }
                 As soon as our cashier approves your transfer ({formatNaira(order.totalAmount)}), your
                 order hits the grill immediately.
               </p>
-              <button
-                type="button"
-                className="btn btn-sm btn-dark"
-                onClick={() => {
-                  onClose()
-                  onJumpToStaff()
-                }}
-              >
-                <FileCheck size={15} /> Open Cashier Queue (Verify Live)
-              </button>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
+                {apiMode === 'live' && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline"
+                    onClick={() => refreshPublicOrder(order.orderCode)}
+                  >
+                    <RefreshCw size={14} /> Check Status
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-sm btn-dark"
+                  onClick={() => {
+                    onClose()
+                    onJumpToStaff()
+                  }}
+                >
+                  <FileCheck size={15} /> Open Cashier Queue
+                </button>
+              </div>
             </div>
           ) : (
             <div

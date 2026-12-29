@@ -1,8 +1,15 @@
-const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000'
+).replace(/\/+$/, '')
 
 export function formatNaira(amount) {
   const value = Number(amount || 0)
   return `₦${value.toLocaleString('en-NG', { maximumFractionDigits: 0 })}`
+}
+
+export function formatQty(value) {
+  const num = Number(value || 0)
+  return Number.isInteger(num) ? String(num) : num.toFixed(2).replace(/\.?0+$/, '')
 }
 
 export function generateOrderCode() {
@@ -20,20 +27,117 @@ export function generateInvoiceNumber() {
   return `INV-MS-${year}-${seq}`
 }
 
-export async function apiRequest(path, options = {}) {
-  if (!API_BASE) {
-    throw new Error('Running in standalone interactive demo mode (no VITE_API_BASE_URL configured).')
+export function resolveAssetUrl(path) {
+  if (!path) return null
+  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('blob:')) {
+    return path
   }
-  const response = await fetch(`${API_BASE}${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
-    ...options,
+  if (path.startsWith('/uploads/') && API_BASE_URL) {
+    return `${API_BASE_URL}${path}`
+  }
+  return path
+}
+
+async function parseError(response) {
+  try {
+    const body = await response.json()
+    if (typeof body?.detail === 'string') return body.detail
+    if (Array.isArray(body?.detail)) {
+      return body.detail.map((e) => e.msg || JSON.stringify(e)).join('; ')
+    }
+    return JSON.stringify(body)
+  } catch {
+    return `Request failed (${response.status})`
+  }
+}
+
+export async function apiRequest(path, { method = 'GET', token = null, body = null, isFormData = false } = {}) {
+  if (!API_BASE_URL) {
+    throw new Error('VITE_API_BASE_URL is not configured.')
+  }
+  const headers = {}
+  if (token) headers.Authorization = `Bearer ${token}`
+  if (body && !isFormData) headers['Content-Type'] = 'application/json'
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method,
+    headers,
+    body: body ? (isFormData ? body : JSON.stringify(body)) : undefined,
   })
+
   if (!response.ok) {
-    const detail = await response.text()
-    throw new Error(detail || `Request failed (${response.status})`)
+    const message = await parseError(response)
+    const err = new Error(message)
+    err.status = response.status
+    throw err
   }
   return response.json()
 }
+
+// --- Public Storefront & Orders ---
+export const fetchBranches = () => apiRequest('/api/v1/branches')
+export const fetchBranchMenu = (slug) => apiRequest(`/api/v1/branches/${slug}/menu`)
+export const createPublicOrder = (payload) =>
+  apiRequest('/api/v1/orders', { method: 'POST', body: payload })
+export const fetchPublicOrder = (orderCode) => apiRequest(`/api/v1/orders/${orderCode}`)
+export const confirmDraftOrder = (orderCode, payload) =>
+  apiRequest(`/api/v1/orders/${orderCode}/confirm`, { method: 'PATCH', body: payload })
+export const uploadReceiptFile = (orderCode, file) => {
+  const form = new FormData()
+  form.append('file', file)
+  return apiRequest(`/api/v1/orders/${orderCode}/receipt`, {
+    method: 'POST',
+    body: form,
+    isFormData: true,
+  })
+}
+
+// --- Staff Auth ---
+export const staffLogin = (email, password) =>
+  apiRequest('/api/v1/auth/login', { method: 'POST', body: { email, password } })
+export const fetchCurrentStaff = (token) => apiRequest('/api/v1/auth/me', { token })
+
+// --- Staff Orders & Stock ---
+export const fetchAdminOrders = (token, branchId = null) => {
+  const qs = branchId ? `?branch_id=${encodeURIComponent(branchId)}` : ''
+  return apiRequest(`/api/v1/admin/orders${qs}`, { token })
+}
+export const verifyAdminOrder = (token, orderId, approved, rejectionReason = null) =>
+  apiRequest(`/api/v1/admin/orders/${orderId}/verify`, {
+    method: 'POST',
+    token,
+    body: { approved, rejection_reason: rejectionReason },
+  })
+export const updateAdminOrderStatus = (token, orderId, status) =>
+  apiRequest(`/api/v1/admin/orders/${orderId}/status`, {
+    method: 'PATCH',
+    token,
+    body: { status },
+  })
+export const toggleBranchMenuStockApi = (token, branchId, itemId, isAvailable) =>
+  apiRequest(`/api/v1/admin/branches/${branchId}/stock/${itemId}`, {
+    method: 'PATCH',
+    token,
+    body: { is_available: isAvailable },
+  })
+
+// --- Raw Material Inventory ---
+export const fetchBranchInventory = (token, branchId, lowStockOnly = false) =>
+  apiRequest(
+    `/api/v1/admin/branches/${branchId}/inventory${lowStockOnly ? '?low_stock_only=true' : ''}`,
+    { token },
+  )
+export const createBranchRawMaterial = (token, branchId, payload) =>
+  apiRequest(`/api/v1/admin/branches/${branchId}/inventory/items`, {
+    method: 'POST',
+    token,
+    body: payload,
+  })
+export const recordInventoryMovementApi = (token, branchId, rawMaterialId, payload) =>
+  apiRequest(`/api/v1/admin/branches/${branchId}/inventory/${rawMaterialId}/movements`, {
+    method: 'POST',
+    token,
+    body: payload,
+  })
+export const fetchInventoryMovements = (token, branchId, limit = 40) =>
+  apiRequest(`/api/v1/admin/branches/${branchId}/inventory/movements?limit=${limit}`, { token })

@@ -11,6 +11,7 @@ export default function CartDrawer({ onClose, onOrderCreated }) {
   const [customerPhone, setCustomerPhone] = useState('')
   const [deliveryAddress, setDeliveryAddress] = useState('')
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
     setSelectedZoneId(activeBranch.deliveryZones[0]?.id || '')
@@ -21,7 +22,7 @@ export default function CartDrawer({ onClose, onOrderCreated }) {
   const deliveryFee = fulfillmentType === 'delivery' ? Number(selectedZone?.fee || 0) : 0
   const grandTotal = subtotal + deliveryFee
 
-  const handleCheckout = (e) => {
+  const handleCheckout = async (e) => {
     e.preventDefault()
     setError('')
     if (cart.length === 0) return
@@ -34,17 +35,24 @@ export default function CartDrawer({ onClose, onOrderCreated }) {
       return
     }
 
-    const order = createOrder({
-      customerName: customerName.trim(),
-      customerPhone: customerPhone.trim(),
-      fulfillmentType,
-      deliveryZone: selectedZone,
-      deliveryAddress: deliveryAddress.trim(),
-      items: cart,
-      source: 'web',
-    })
-    onOrderCreated(order.orderCode)
-    onClose()
+    setSubmitting(true)
+    try {
+      const order = await createOrder({
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim(),
+        fulfillmentType,
+        deliveryZone: selectedZone,
+        deliveryAddress: deliveryAddress.trim(),
+        items: cart,
+        source: 'web',
+      })
+      onOrderCreated(order.orderCode)
+      onClose()
+    } catch (err) {
+      setError(err.message || 'Failed to place order. Please check your details.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -281,8 +289,14 @@ export default function CartDrawer({ onClose, onOrderCreated }) {
               </div>
             </div>
 
-            <button type="submit" form="checkout-form" className="btn btn-primary" style={{ width: '100%' }}>
-              Proceed to Bank Transfer · {formatNaira(grandTotal)}
+            <button
+              type="submit"
+              form="checkout-form"
+              className="btn btn-primary"
+              style={{ width: '100%' }}
+              disabled={submitting}
+            >
+              {submitting ? 'Creating Order...' : `Proceed to Bank Transfer · ${formatNaira(grandTotal)}`}
             </button>
           </div>
         )}

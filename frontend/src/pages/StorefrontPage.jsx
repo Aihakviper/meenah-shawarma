@@ -14,8 +14,6 @@ import {
 import { useStore } from '../context/StoreContext'
 import { formatNaira } from '../services/api'
 
-const CATEGORIES = ['All', 'Shawarma', 'Platters & Sides', 'Drinks', 'Catering Packs']
-
 export default function StorefrontPage({
   onSelectItem,
   onOpenCart,
@@ -25,6 +23,11 @@ export default function StorefrontPage({
   const { activeBranch, menu, isItemAvailable, cart, orders, activeOrderCode } = useStore()
   const [selectedCategory, setSelectedCategory] = useState('All')
   const [search, setSearch] = useState('')
+
+  const categories = useMemo(
+    () => ['All', ...Array.from(new Set(menu.map((item) => item.category)))],
+    [menu],
+  )
 
   const filteredMenu = useMemo(() => {
     return menu.filter((item) => {
@@ -43,7 +46,11 @@ export default function StorefrontPage({
   const cartSubtotal = cart.reduce((sum, item) => sum + item.lineTotal, 0)
   const activeOrder = orders.find((o) => o.orderCode === activeOrderCode)
 
-  const featuredItem = menu[0]
+  const featuredItem = menu[0] || null
+  const minZoneFee =
+    activeBranch.deliveryZones.length > 0
+      ? Math.min(...activeBranch.deliveryZones.map((z) => z.fee))
+      : 0
 
   return (
     <div>
@@ -95,12 +102,7 @@ export default function StorefrontPage({
               <div className="hero-meta-item">
                 <Truck size={15} color="#f5b949" />
                 <span>
-                  Zones from{' '}
-                  <strong>
-                    {formatNaira(
-                      Math.min(...activeBranch.deliveryZones.map((z) => z.fee)),
-                    )}
-                  </strong>
+                  Zones from <strong>{formatNaira(minZoneFee)}</strong>
                 </span>
               </div>
               <div className="hero-meta-item">
@@ -112,35 +114,37 @@ export default function StorefrontPage({
             </div>
           </div>
 
-          <div className="hero-visual">
-            <div className="hero-image-card">
-              <img
-                src={featuredItem.image}
-                alt={featuredItem.name}
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none'
-                }}
-              />
-              <div className="hero-floating-card">
-                <div>
-                  <div className="hero-float-label">
-                    <Flame size={12} style={{ display: 'inline', verticalAlign: '-2px' }} /> Most Ordered Today
+          {featuredItem && (
+            <div className="hero-visual">
+              <div className="hero-image-card">
+                <img
+                  src={featuredItem.image}
+                  alt={featuredItem.name}
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none'
+                  }}
+                />
+                <div className="hero-floating-card">
+                  <div>
+                    <div className="hero-float-label">
+                      <Flame size={12} style={{ display: 'inline', verticalAlign: '-2px' }} /> Most Ordered Today
+                    </div>
+                    <div className="hero-float-name">{featuredItem.name}</div>
                   </div>
-                  <div className="hero-float-name">{featuredItem.name}</div>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    disabled={!isItemAvailable(featuredItem.id)}
+                    onClick={() => onSelectItem(featuredItem)}
+                  >
+                    {isItemAvailable(featuredItem.id)
+                      ? `Add · ${formatNaira(featuredItem.basePrice)}`
+                      : 'Sold Out'}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-primary"
-                  disabled={!isItemAvailable(featuredItem.id)}
-                  onClick={() => onSelectItem(featuredItem)}
-                >
-                  {isItemAvailable(featuredItem.id)
-                    ? `Add · ${formatNaira(featuredItem.basePrice)}`
-                    : 'Sold Out'}
-                </button>
               </div>
             </div>
-          </div>
+          )}
         </div>
       </section>
 
@@ -172,7 +176,7 @@ export default function StorefrontPage({
           {/* Categories + Search */}
           <div className="toolbar">
             <div className="category-tabs">
-              {CATEGORIES.map((cat) => (
+              {categories.map((cat) => (
                 <button
                   key={cat}
                   type="button"
