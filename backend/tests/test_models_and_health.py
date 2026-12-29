@@ -30,6 +30,10 @@ def test_all_tables_registered_and_creatable() -> None:
         "catering_invoices",
         "whatsapp_logs",
         "audit_logs",
+        "raw_materials",
+        "branch_raw_material_stock",
+        "menu_item_recipes",
+        "inventory_movements",
     }
     assert expected_tables.issubset(table_names)
 

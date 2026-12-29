@@ -54,3 +54,12 @@ class WhatsAppProcessingStatus(str, Enum):
     PENDING = "pending"
     PROCESSED = "processed"
     FAILED = "failed"
+
+
+class InventoryMovementType(str, Enum):
+    RESTOCK = "restock"
+    ORDER_DEDUCTION = "order_deduction"
+    USAGE = "usage"
+    WASTAGE = "wastage"
+    ADJUSTMENT = "adjustment"
+

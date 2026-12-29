@@ -3,12 +3,19 @@ from app.models.catering import CateringInvoice
 from app.models.enums import (
     CateringInvoiceStatus,
     FulfillmentType,
+    InventoryMovementType,
     ModifierSelectionType,
     OrderSource,
     OrderStatus,
     PaymentStatus,
     UserRole,
     WhatsAppProcessingStatus,
+)
+from app.models.inventory import (
+    BranchRawMaterialStock,
+    InventoryMovement,
+    MenuItemRecipe,
+    RawMaterial,
 )
 from app.models.logs import AuditLog, WhatsAppLog
 from app.models.menu import BranchMenuStock, MenuItem, Modifier
@@ -19,11 +26,15 @@ __all__ = [
     "AuditLog",
     "Branch",
     "BranchMenuStock",
+    "BranchRawMaterialStock",
     "CateringInvoice",
     "CateringInvoiceStatus",
     "DeliveryZone",
     "FulfillmentType",
+    "InventoryMovement",
+    "InventoryMovementType",
     "MenuItem",
+    "MenuItemRecipe",
     "Modifier",
     "ModifierSelectionType",
     "Order",
@@ -31,6 +42,7 @@ __all__ = [
     "OrderSource",
     "OrderStatus",
     "PaymentStatus",
+    "RawMaterial",
     "User",
     "UserRole",
     "WhatsAppLog",

@@ -1,14 +1,18 @@
+from pathlib import Path
+
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.routers import admin_inventory, admin_orders, auth, public_orders
 
 app = FastAPI(
     title=settings.APP_NAME,
-    version="0.1.0",
+    version="0.2.0",
 )
 
 app.add_middleware(
@@ -18,6 +22,16 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(auth.router)
+app.include_router(public_orders.router)
+app.include_router(admin_orders.router)
+app.include_router(admin_inventory.router)
+
+if settings.STORAGE_BACKEND == "local":
+    uploads_path = Path(settings.LOCAL_UPLOAD_DIR).resolve()
+    uploads_path.mkdir(parents=True, exist_ok=True)
+    app.mount("/uploads", StaticFiles(directory=str(uploads_path)), name="uploads")
 
 
 @app.get("/health", tags=["system"])
