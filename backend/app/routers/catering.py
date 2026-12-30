@@ -4,7 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -23,7 +23,11 @@ from app.schemas.catering import (
     CateringInvoiceOut,
     CateringPaymentRecordRequest,
 )
-from app.services.pdf_invoice import generate_catering_invoice_pdf, get_invoice_pdf_path
+from app.services.pdf_invoice import (
+    generate_catering_invoice_pdf,
+    render_catering_invoice_pdf_bytes,
+)
+from app.utils.storage import read_storage_bytes, resolve_storage_url, save_invoice_pdf_bytes
 
 router = APIRouter(tags=["catering"])
 
@@ -80,8 +84,8 @@ def _serialize_invoice(invoice: CateringInvoice) -> CateringInvoiceOut:
         amount_paid=invoice.amount_paid,
         balance_due=balance_due,
         status=invoice.status,
-        receipt_url=invoice.receipt_url,
-        pdf_url=invoice.pdf_url,
+        receipt_url=resolve_storage_url(invoice.receipt_url),
+        pdf_url=resolve_storage_url(invoice.pdf_url),
         created_at=invoice.created_at,
     )
 
@@ -299,7 +303,7 @@ def get_public_catering_invoice(
 @router.get("/api/v1/catering/invoices/{invoice_number}/pdf")
 def download_catering_invoice_pdf(
     invoice_number: str, db: Session = Depends(get_db)
-) -> FileResponse:
+) -> Response:
     invoice = db.scalar(
         select(CateringInvoice)
         .options(selectinload(CateringInvoice.branch))
@@ -308,13 +312,14 @@ def download_catering_invoice_pdf(
     if invoice is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invoice not found.")
 
-    pdf_path = get_invoice_pdf_path(invoice.invoice_number)
-    if not pdf_path.exists():
-        generate_catering_invoice_pdf(invoice, invoice.branch)
+    object_key = f"invoices/{invoice.invoice_number}.pdf"
+    pdf_bytes = read_storage_bytes(object_key)
+    if pdf_bytes is None:
+        pdf_bytes = render_catering_invoice_pdf_bytes(invoice, invoice.branch)
+        save_invoice_pdf_bytes(invoice.invoice_number, pdf_bytes)
 
-    return FileResponse(
-        path=str(pdf_path),
+    return Response(
+        content=pdf_bytes,
         media_type="application/pdf",
-        filename=f"{invoice.invoice_number}.pdf",
         headers={"Content-Disposition": f'inline; filename="{invoice.invoice_number}.pdf"'},
     )

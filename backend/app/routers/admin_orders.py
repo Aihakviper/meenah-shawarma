@@ -25,8 +25,15 @@ from app.schemas.orders import (
     StockToggleRequest,
 )
 from app.services.inventory_service import deduct_inventory_for_approved_order
+from app.utils.storage import resolve_storage_url
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin-orders"])
+
+
+def _serialize_admin_order(order: Order) -> OrderAdminOut:
+    out = OrderAdminOut.model_validate(order)
+    out.receipt_url = resolve_storage_url(order.receipt_url)
+    return out
 
 KITCHEN_VISIBLE_STATUSES = {
     OrderStatus.PREPARING,
@@ -76,7 +83,7 @@ def list_admin_orders(
         query = query.where(Order.source == source)
 
     orders = db.scalars(query).all()
-    return [OrderAdminOut.model_validate(o) for o in orders]
+    return [_serialize_admin_order(o) for o in orders]
 
 
 @router.post("/orders/{order_id}/verify", response_model=dict)
@@ -137,7 +144,7 @@ def verify_order_payment(
     db.refresh(order)
 
     return {
-        "order": OrderAdminOut.model_validate(order).model_dump(mode="json"),
+        "order": _serialize_admin_order(order).model_dump(mode="json"),
         "low_stock_alerts": low_stock_alerts,
     }
 
@@ -193,7 +200,7 @@ def update_order_status(
     )
     db.commit()
     db.refresh(order)
-    return OrderAdminOut.model_validate(order)
+    return _serialize_admin_order(order)
 
 
 @router.patch("/branches/{branch_id}/stock/{item_id}")

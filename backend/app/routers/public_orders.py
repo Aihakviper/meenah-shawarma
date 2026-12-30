@@ -30,7 +30,7 @@ from app.schemas.orders import (
 )
 from app.services.order_pricing import calculate_order_pricing
 from app.utils.order_codes import generate_unique_order_code, mask_phone
-from app.utils.storage import save_receipt_file
+from app.utils.storage import resolve_storage_url, save_receipt_file
 
 router = APIRouter(prefix="/api/v1", tags=["public"])
 
@@ -72,7 +72,7 @@ def _serialize_public_order(order: Order) -> OrderPublicOut:
         total_amount=order.total_amount,
         status=order.status,
         payment_status=order.payment_status,
-        receipt_url=order.receipt_url,
+        receipt_url=resolve_storage_url(order.receipt_url),
         rejection_reason=order.rejection_reason,
         expires_at=order.expires_at,
         created_at=order.created_at,

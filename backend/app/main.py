@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI
@@ -19,9 +20,17 @@ from app.routers import (
     webhooks,
 )
 
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    settings.validate_production_security()
+    yield
+
+
 app = FastAPI(
     title=settings.APP_NAME,
-    version="0.5.0",
+    version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(

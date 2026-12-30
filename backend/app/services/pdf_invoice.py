@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from decimal import Decimal
-from pathlib import Path
+from io import BytesIO
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -8,8 +8,8 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from app.core.config import settings
 from app.models import Branch, CateringInvoice
+from app.utils.storage import save_invoice_pdf_bytes
 
 BRAND_DARK = colors.HexColor("#17120F")
 BRAND_ACCENT = colors.HexColor("#E0531F")
@@ -25,18 +25,12 @@ def _fmt_ngn(value: Decimal | float | int) -> str:
     return f"NGN {Decimal(value):,.2f}"
 
 
-def get_invoice_pdf_path(invoice_number: str) -> Path:
-    base_dir = Path(settings.LOCAL_UPLOAD_DIR).resolve() / "invoices"
-    base_dir.mkdir(parents=True, exist_ok=True)
-    return base_dir / f"{invoice_number}.pdf"
-
-
-def generate_catering_invoice_pdf(invoice: CateringInvoice, branch: Branch) -> str:
-    """Render a branded Meenah Shawarma catering PDF invoice using ReportLab and return its URL."""
-    dest = get_invoice_pdf_path(invoice.invoice_number)
+def render_catering_invoice_pdf_bytes(invoice: CateringInvoice, branch: Branch) -> bytes:
+    """Render a branded Meenah Shawarma catering PDF invoice in memory and return raw PDF bytes."""
+    buffer = BytesIO()
 
     doc = SimpleDocTemplate(
-        str(dest),
+        buffer,
         pagesize=A4,
         leftMargin=18 * mm,
         rightMargin=18 * mm,
@@ -278,4 +272,10 @@ def generate_catering_invoice_pdf(invoice: CateringInvoice, branch: Branch) -> s
     story.append(bank_table)
 
     doc.build(story)
-    return f"/uploads/invoices/{invoice.invoice_number}.pdf"
+    return buffer.getvalue()
+
+
+def generate_catering_invoice_pdf(invoice: CateringInvoice, branch: Branch) -> str:
+    """Render and persist a branded PDF to configured storage (local or S3/R2)."""
+    pdf_bytes = render_catering_invoice_pdf_bytes(invoice, branch)
+    return save_invoice_pdf_bytes(invoice.invoice_number, pdf_bytes)
