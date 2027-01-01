@@ -50,18 +50,18 @@ def catering_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             account_name="MEENAH SHAWARMA VENTURES",
             opening_hours_json={"daily": "10:00-22:00"},
         )
-        abuja = Branch(
-            name="Meenah Abuja Wuse",
-            state="FCT Abuja",
-            slug="abuja-wuse",
-            address="Wuse II, Abuja",
+        zaria = Branch(
+            name="Meenah Zaria Samaru",
+            state="Kaduna (Zaria)",
+            slug="zaria-main",
+            address="Samaru, Zaria",
             phone="+2348094421802",
             bank_name="Zenith Bank",
             account_number="1220489134",
-            account_name="MEENAH SHAWARMA ABUJA",
+            account_name="MEENAH SHAWARMA ZARIA",
             opening_hours_json={"daily": "10:00-22:00"},
         )
-        db.add_all([kano, abuja])
+        db.add_all([kano, zaria])
         db.flush()
 
         pw = hash_password("TestPass123!")
@@ -96,7 +96,7 @@ def catering_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         db.commit()
         data = {
             "kano_id": str(kano.id),
-            "abuja_id": str(abuja.id),
+            "zaria_id": str(zaria.id),
             "session_factory": TestingSessionLocal,
         }
 
@@ -136,11 +136,11 @@ def test_catering_invoice_create_pdf_and_payment_lifecycle(catering_env) -> None
     forbidden_role = client.post("/api/v1/admin/catering/invoices", headers=kitchen_headers, json=payload)
     assert forbidden_role.status_code == 403
 
-    # Kano manager cannot create invoice for Abuja branch
+    # Kano manager cannot create invoice for Zaria branch
     forbidden_branch = client.post(
         "/api/v1/admin/catering/invoices",
         headers=manager_headers,
-        json={**payload, "branch_id": data["abuja_id"]},
+        json={**payload, "branch_id": data["zaria_id"]},
     )
     assert forbidden_branch.status_code == 403
 

@@ -63,23 +63,23 @@ def api_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             account_name="MEENAH SHAWARMA KANO",
             opening_hours_json={"daily": "10:00-22:00"},
         )
-        abuja = Branch(
-            name="Meenah Abuja Wuse",
-            state="FCT Abuja",
-            slug="abuja-wuse",
-            address="Wuse II, Abuja",
+        zaria = Branch(
+            name="Meenah Zaria Samaru",
+            state="Kaduna (Zaria)",
+            slug="zaria-main",
+            address="Samaru, Zaria",
             phone="+2348000000009",
             bank_name="Zenith Bank",
             account_number="1220489134",
-            account_name="MEENAH SHAWARMA ABUJA",
+            account_name="MEENAH SHAWARMA ZARIA",
             opening_hours_json={"daily": "10:00-22:00"},
         )
-        db.add_all([kano, abuja])
+        db.add_all([kano, zaria])
         db.flush()
 
         zone_tarauni = DeliveryZone(branch_id=kano.id, name="Tarauni", fee=Decimal("1000.00"))
-        zone_wuse = DeliveryZone(branch_id=abuja.id, name="Wuse II", fee=Decimal("1500.00"))
-        db.add_all([zone_tarauni, zone_wuse])
+        zone_samaru = DeliveryZone(branch_id=zaria.id, name="Samaru", fee=Decimal("1000.00"))
+        db.add_all([zone_tarauni, zone_samaru])
 
         shawarma = MenuItem(
             category="Shawarma",
@@ -203,7 +203,7 @@ def api_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
         data = {
             "kano_id": str(kano.id),
-            "abuja_id": str(abuja.id),
+            "zaria_id": str(zaria.id),
             "zone_tarauni_id": str(zone_tarauni.id),
             "shawarma_id": str(shawarma.id),
             "zobo_id": str(zobo.id),
@@ -357,15 +357,15 @@ def test_branch_isolation_stock_toggle_and_raw_material_inventory_movements(api_
     kitchen_headers = _login(client, "kitchen.kano@meenah.ng")
     admin_headers = _login(client, "admin@meenah.ng")
 
-    # Branch isolation: Kano manager cannot read Abuja inventory or toggle Abuja stock
+    # Branch isolation: Kano manager cannot read Zaria inventory or toggle Zaria stock
     forbidden_inv = client.get(
-        f"/api/v1/admin/branches/{data['abuja_id']}/inventory", headers=manager_headers
+        f"/api/v1/admin/branches/{data['zaria_id']}/inventory", headers=manager_headers
     )
     assert forbidden_inv.status_code == 403
 
-    # Super admin CAN read Abuja inventory
+    # Super admin CAN read Zaria inventory
     ok_admin_inv = client.get(
-        f"/api/v1/admin/branches/{data['abuja_id']}/inventory", headers=admin_headers
+        f"/api/v1/admin/branches/{data['zaria_id']}/inventory", headers=admin_headers
     )
     assert ok_admin_inv.status_code == 200
 

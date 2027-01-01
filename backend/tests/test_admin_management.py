@@ -95,26 +95,26 @@ def test_admin_branches_zones_menu_recipes_and_staff_rbac(admin_env) -> None:
     admin_headers = _login(client, "admin@meenah.ng")
     manager_headers = _login(client, "manager.kano@meenah.ng")
 
-    # 1. Super admin launches State #2 (Abuja); branch manager is blocked (403)
+    # 1. Super admin launches Branch #2 (Zaria); branch manager is blocked (403)
     branch_payload = {
-        "name": "Meenah Abuja Wuse II",
-        "state": "FCT Abuja",
-        "slug": "abuja-wuse",
-        "address": "Adetokunbo Ademola Crescent, Wuse II",
+        "name": "Meenah Zaria Samaru",
+        "state": "Kaduna (Zaria)",
+        "slug": "zaria-main",
+        "address": "Sokoto Road, Samaru / GRA Junction, Zaria",
         "phone": "+2348094421802",
         "bank_name": "Zenith Bank",
         "account_number": "1220489134",
-        "account_name": "MEENAH SHAWARMA ABUJA",
+        "account_name": "MEENAH SHAWARMA ZARIA",
     }
     assert (
         client.post("/api/v1/admin/branches", headers=manager_headers, json=branch_payload).status_code
         == 403
     )
-    abuja_resp = client.post("/api/v1/admin/branches", headers=admin_headers, json=branch_payload)
-    assert abuja_resp.status_code == 201, abuja_resp.text
-    abuja_id = abuja_resp.json()["id"]
+    zaria_resp = client.post("/api/v1/admin/branches", headers=admin_headers, json=branch_payload)
+    assert zaria_resp.status_code == 201, zaria_resp.text
+    zaria_id = zaria_resp.json()["id"]
 
-    # 2. Kano manager adds & updates Kano delivery zone, blocked on Abuja branch
+    # 2. Kano manager adds & updates Kano delivery zone, blocked on Zaria branch
     zone_resp = client.post(
         f"/api/v1/admin/branches/{data['kano_id']}/zones",
         headers=manager_headers,
@@ -136,9 +136,9 @@ def test_admin_branches_zones_menu_recipes_and_staff_rbac(admin_env) -> None:
     # Cross-branch zone creation blocked with 403
     assert (
         client.post(
-            f"/api/v1/admin/branches/{abuja_id}/zones",
+            f"/api/v1/admin/branches/{zaria_id}/zones",
             headers=manager_headers,
-            json={"name": "Maitama", "fee": "2000.00"},
+            json={"name": "Samaru", "fee": "1000.00"},
         ).status_code
         == 403
     )

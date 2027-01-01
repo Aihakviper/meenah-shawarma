@@ -729,16 +729,16 @@ export default function AdminManagementPanel() {
                   <label className="field-label">Branch Name</label>
                   <input
                     className="input-control"
-                    placeholder="Meenah Abuja Wuse"
+                    placeholder="Meenah Zaria — Samaru"
                     value={newBranchForm.name}
                     onChange={(e) => setNewBranchForm((p) => ({ ...p, name: e.target.value }))}
                   />
                 </div>
                 <div className="field-group">
-                  <label className="field-label">State</label>
+                  <label className="field-label">State / Region</label>
                   <input
                     className="input-control"
-                    placeholder="FCT Abuja"
+                    placeholder="Kaduna (Zaria)"
                     value={newBranchForm.state}
                     onChange={(e) => setNewBranchForm((p) => ({ ...p, state: e.target.value }))}
                   />
@@ -749,7 +749,7 @@ export default function AdminManagementPanel() {
                   <label className="field-label">URL Slug</label>
                   <input
                     className="input-control"
-                    placeholder="abuja-wuse"
+                    placeholder="zaria-main"
                     value={newBranchForm.slug}
                     onChange={(e) => setNewBranchForm((p) => ({ ...p, slug: e.target.value }))}
                   />

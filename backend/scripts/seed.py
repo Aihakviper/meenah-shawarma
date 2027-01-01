@@ -37,7 +37,7 @@ def seed() -> None:
     default_password = os.getenv("SEED_STAFF_PASSWORD", "ChangeMe123!")
 
     with SessionLocal() as db:
-        # 1. Seed primary Kano branch
+        # 1. Seed Kano & Zaria branches
         branch = db.scalar(select(Branch).where(Branch.slug == "kano-main"))
         if branch is None:
             branch = Branch(
@@ -61,24 +61,67 @@ def seed() -> None:
         else:
             print("Branch already exists: kano-main")
 
-        # 2. Seed sample delivery zones (replace with exact location/price sheet)
-        sample_zones = [
-            ("Tarauni", Decimal("1000.00")),
-            ("Nasarawa GRA", Decimal("1200.00")),
-            ("Zoo Road", Decimal("1200.00")),
-            ("Hotoro", Decimal("1500.00")),
-            ("Sabon Gari", Decimal("1500.00")),
-            ("BUK Old Site", Decimal("1800.00")),
-        ]
-        for zone_name, fee in sample_zones:
-            existing_zone = db.scalar(
-                select(DeliveryZone).where(
-                    DeliveryZone.branch_id == branch.id,
-                    DeliveryZone.name == zone_name,
-                )
+        zaria_branch = db.scalar(select(Branch).where(Branch.slug == "zaria-main"))
+        if zaria_branch is None:
+            zaria_branch = Branch(
+                name="Meenah Shawarma - Zaria",
+                state="Kaduna (Zaria)",
+                slug="zaria-main",
+                address="Sokoto Road, Samaru / GRA Junction, Zaria",
+                phone="+2348000000010",
+                bank_name="Zenith Bank (Update in Admin)",
+                account_number="0000000001",
+                account_name="Meenah Shawarma Zaria",
+                opening_hours_json={
+                    "mon_sat": "10:00-22:30",
+                    "sun": "12:00-22:30",
+                },
+                is_active=True,
             )
-            if existing_zone is None:
-                db.add(DeliveryZone(branch_id=branch.id, name=zone_name, fee=fee, is_active=True))
+            db.add(zaria_branch)
+            db.flush()
+            print("Created branch: zaria-main")
+        else:
+            print("Branch already exists: zaria-main")
+
+        # 2. Seed sample delivery zones for Kano & Zaria (update with exact location/price sheet)
+        zones_by_branch = [
+            (
+                branch,
+                [
+                    ("Tarauni", Decimal("1000.00")),
+                    ("Nasarawa GRA", Decimal("1200.00")),
+                    ("Zoo Road", Decimal("1200.00")),
+                    ("Hotoro", Decimal("1500.00")),
+                    ("Sabon Gari", Decimal("1500.00")),
+                    ("BUK Old Site", Decimal("1800.00")),
+                ],
+            ),
+            (
+                zaria_branch,
+                [
+                    ("Samaru / ABU Main Campus", Decimal("1000.00")),
+                    ("GRA Zaria", Decimal("1200.00")),
+                    ("Sabon Gari / PZ", Decimal("1200.00")),
+                    ("Hanwa / Kwangila", Decimal("1500.00")),
+                    ("Tudun Wada / ABU Kongo", Decimal("1500.00")),
+                ],
+            ),
+        ]
+        for target_branch, sample_zones in zones_by_branch:
+            for zone_name, fee in sample_zones:
+                existing_zone = db.scalar(
+                    select(DeliveryZone).where(
+                        DeliveryZone.branch_id == target_branch.id,
+                        DeliveryZone.name == zone_name,
+                    )
+                )
+                if existing_zone is None:
+                    db.add(
+                        DeliveryZone(
+                            branch_id=target_branch.id, name=zone_name, fee=fee, is_active=True
+                        )
+                    )
 
         # 3. Seed sample menu items
         sample_items = [
@@ -143,22 +186,23 @@ def seed() -> None:
                 item.image_url = image_url
             menu_items.append(item)
 
-        # 4. Ensure BranchMenuStock rows exist for Kano Main
-        for item in menu_items:
-            stock = db.scalar(
-                select(BranchMenuStock).where(
-                    BranchMenuStock.branch_id == branch.id,
-                    BranchMenuStock.menu_item_id == item.id,
-                )
-            )
-            if stock is None:
-                db.add(
-                    BranchMenuStock(
-                        branch_id=branch.id,
-                        menu_item_id=item.id,
-                        is_available=True,
+        # 4. Ensure BranchMenuStock rows exist for both Kano & Zaria
+        for target_branch in (branch, zaria_branch):
+            for item in menu_items:
+                stock = db.scalar(
+                    select(BranchMenuStock).where(
+                        BranchMenuStock.branch_id == target_branch.id,
+                        BranchMenuStock.menu_item_id == item.id,
                     )
                 )
+                if stock is None:
+                    db.add(
+                        BranchMenuStock(
+                            branch_id=target_branch.id,
+                            menu_item_id=item.id,
+                            is_available=True,
+                        )
+                    )
 
         # 5. Seed category-scoped modifiers
         sample_modifiers = [
@@ -194,6 +238,9 @@ def seed() -> None:
             ("Kano Manager", "manager.kano@meenah.ng", "+2348000000002", UserRole.BRANCH_MANAGER, branch.id),
             ("Kano Cashier", "cashier.kano@meenah.ng", "+2348000000003", UserRole.CASHIER, branch.id),
             ("Kano Kitchen", "kitchen.kano@meenah.ng", "+2348000000004", UserRole.KITCHEN, branch.id),
+            ("Zaria Manager", "manager.zaria@meenah.ng", "+2348000000005", UserRole.BRANCH_MANAGER, zaria_branch.id),
+            ("Zaria Cashier", "cashier.zaria@meenah.ng", "+2348000000006", UserRole.CASHIER, zaria_branch.id),
+            ("Zaria Kitchen", "kitchen.zaria@meenah.ng", "+2348000000007", UserRole.KITCHEN, zaria_branch.id),
         ]
         pw_hash = hash_password(default_password)
         for name, email, phone, role, branch_id in staff_accounts:
@@ -231,22 +278,23 @@ def seed() -> None:
                 db.flush()
             raw_map[name] = rm
 
-            stock = db.scalar(
-                select(BranchRawMaterialStock).where(
-                    BranchRawMaterialStock.branch_id == branch.id,
-                    BranchRawMaterialStock.raw_material_id == rm.id,
-                )
-            )
-            if stock is None:
-                db.add(
-                    BranchRawMaterialStock(
-                        branch_id=branch.id,
-                        raw_material_id=rm.id,
-                        current_qty=qty,
-                        reorder_level=reorder,
-                        unit_cost=cost,
+            for target_branch in (branch, zaria_branch):
+                stock = db.scalar(
+                    select(BranchRawMaterialStock).where(
+                        BranchRawMaterialStock.branch_id == target_branch.id,
+                        BranchRawMaterialStock.raw_material_id == rm.id,
                     )
                 )
+                if stock is None:
+                    db.add(
+                        BranchRawMaterialStock(
+                            branch_id=target_branch.id,
+                            raw_material_id=rm.id,
+                            current_qty=qty,
+                            reorder_level=reorder,
+                            unit_cost=cost,
+                        )
+                    )
 
         # Link Classic Beef Shawarma to bread + beef + foil recipe
         beef_item = next((m for m in menu_items if m.name == "Classic Beef Shawarma"), None)

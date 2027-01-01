@@ -20,12 +20,16 @@ import {
 
 const PRESET_MESSAGES = [
   {
-    label: 'Standard Order',
-    text: 'Salam Meenah, pls send 2 classic beef shawarma with extra cheese and 1 chilled zobo to Tarauni near NNPC',
+    label: 'Kano Order',
+    text: 'Salam Meenah, pls send 2 classic beef shawarma with extra cheese no cabbage and 1 chilled zobo to Tarauni near NNPC',
+  },
+  {
+    label: 'Zaria (Hausa/Pidgin)',
+    text: 'Dan Allah abeg send 2 classic beef shawarma extra cheese zuwa Samaru Zaria near ABU gate',
   },
   {
     label: 'Bulk Catering',
-    text: 'We need 150 mini shawarma packs for a wedding catering event in Kano next month',
+    text: 'We need 150 mini shawarma packs for a wedding catering event in GRA Zaria next month',
   },
   {
     label: 'Complaint (Handoff)',

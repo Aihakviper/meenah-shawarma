@@ -26,7 +26,7 @@ from app.models import (
     UserRole,
     WhatsAppLog,
 )
-from app.services import whatsapp_workflow
+from app.services import ai_extractor, whatsapp_workflow
 
 
 @pytest.fixture()
@@ -67,11 +67,25 @@ def wa_env(monkeypatch: pytest.MonkeyPatch):
             account_name="MEENAH SHAWARMA VENTURES",
             opening_hours_json={"daily": "10:00-22:00"},
         )
-        db.add(kano)
+        zaria = Branch(
+            name="Meenah Zaria Samaru",
+            state="Kaduna (Zaria)",
+            slug="zaria-main",
+            address="Sokoto Road, Samaru, Zaria",
+            phone="+2348094421802",
+            bank_name="Zenith Bank",
+            account_number="1220489134",
+            account_name="MEENAH SHAWARMA ZARIA",
+            opening_hours_json={"daily": "10:00-22:30"},
+        )
+        db.add_all([kano, zaria])
         db.flush()
 
         zone_tarauni = DeliveryZone(branch_id=kano.id, name="Tarauni", fee=Decimal("1000.00"))
-        db.add(zone_tarauni)
+        zone_samaru = DeliveryZone(
+            branch_id=zaria.id, name="Samaru / ABU Main Campus", fee=Decimal("1000.00")
+        )
+        db.add_all([zone_tarauni, zone_samaru])
 
         beef = MenuItem(
             category="Shawarma",
@@ -112,7 +126,9 @@ def wa_env(monkeypatch: pytest.MonkeyPatch):
         db.commit()
         data = {
             "kano_id": str(kano.id),
+            "zaria_id": str(zaria.id),
             "zone_tarauni_id": str(zone_tarauni.id),
+            "zone_samaru_id": str(zone_samaru.id),
             "session_factory": TestingSessionLocal,
         }
 
@@ -294,3 +310,78 @@ def test_triage_rules_bulk_catering_and_human_review_resolution(wa_env) -> None:
         params={"needs_human_review": "true"},
     )
     assert len(inbox_after.json()) == 1
+
+
+def test_split_message_context_updates_draft_and_routes_zaria_branch(wa_env) -> None:
+    client, data = wa_env
+    headers = _login_manager(client)
+    phone = "2348055551111"
+
+    # Message 1: items + special instruction, no address yet -> creates medium-confidence DRAFT
+    msg1 = client.post(
+        "/api/v1/admin/whatsapp/simulate",
+        headers=headers,
+        json={"sender_phone": phone, "message": "2 classic beef shawarma extra cheese no cabbage"},
+    )
+    assert msg1.status_code == 200, msg1.text
+    body1 = msg1.json()
+    draft_code_1 = body1["draft_order_code"]
+    assert draft_code_1 is not None
+    assert body1["log"]["parsed_json"]["_meta"]["context_message_count"] == 0
+    assert body1["log"]["parsed_json"]["items"][0]["special_instructions"] == "No cabbage"
+
+    # Message 2 (rapid follow-up): customer sends Zaria location separately!
+    msg2 = client.post(
+        "/api/v1/admin/whatsapp/simulate",
+        headers=headers,
+        json={"sender_phone": phone, "message": "Samaru Zaria near ABU gate"},
+    )
+    assert msg2.status_code == 200, msg2.text
+    body2 = msg2.json()
+    # Must update the SAME draft code in-place (no duplicate draft) and route to Zaria branch!
+    assert body2["draft_order_code"] == draft_code_1
+    assert body2["log"]["parsed_json"]["_meta"]["context_message_count"] == 1
+    assert body2["log"]["parsed_json"]["branch_guess"] == "zaria-main"
+    assert "updated" in body2["reply_text"].lower()
+
+    # Verify DB order updated to Zaria branch + Samaru NGN 1,000 fee (total = 8400 + 1000 = 9400)
+    ord_resp = client.get(f"/api/v1/orders/{draft_code_1}")
+    assert ord_resp.status_code == 200
+    ord_json = ord_resp.json()
+    assert ord_json["branch_id"] == data["zaria_id"]
+    assert ord_json["delivery_zone_name"] == "Samaru / ABU Main Campus"
+    assert Decimal(ord_json["total_amount"]) == Decimal("9400.00")
+
+
+def test_ai_provider_error_telemetry_sanitizes_key_and_parses_fenced_json(
+    wa_env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _ = wa_env
+    headers = _login_manager(client)
+
+    # Verify fenced JSON parsing helper
+    parsed = ai_extractor._parse_json_safely('```json\n{"intent": "standard_order"}\n```')
+    assert parsed["intent"] == "standard_order"
+
+    # Simulate Gemini timeout containing secret key in exception message
+    monkeypatch.setattr(settings, "AI_API_KEY", "SUPER_SECRET_GEMINI_KEY_999")
+    monkeypatch.setattr(settings, "AI_PROVIDER", "gemini")
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("Upstream 503 for https://api.example/gen?key=SUPER_SECRET_GEMINI_KEY_999")
+
+    monkeypatch.setattr(ai_extractor, "_call_gemini", boom)
+
+    res = client.post(
+        "/api/v1/admin/whatsapp/simulate",
+        headers=headers,
+        json={"sender_phone": "2348066661111", "message": "Send 2 beef shawarma to Tarauni"},
+    )
+    assert res.status_code == 200
+    log = res.json()["log"]
+    assert log["triage_result"] == "AI_PROVIDER_ERROR"
+    assert log["needs_human_review"] is True
+    meta = log["parsed_json"]["_meta"]
+    assert meta["mode"] == "llm_error"
+    assert meta["error_type"] == "RuntimeError"
+    assert "SUPER_SECRET_GEMINI_KEY_999" not in meta["error_detail"]

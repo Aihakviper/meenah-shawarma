@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 
 GREETING_PATTERNS = re.compile(
-    r"^(hi|hello|hey|salam|assalamu\s*alaikum|aslm|good\s*(morning|afternoon|evening)|how\s*far|yo|ok|okay|thanks|thank\s*you|alhamdulillah|noted|sure|yes|no|👍|🙏|🔥|❤️)[!.?\s]*$",
+    r"^(hi|hello|hey|salam|assalamu\s*alaikum|aslm|good\s*(morning|afternoon|evening)|how\s*far|yo|ok|okay|thanks|thank\s*you|alhamdulillah|noted|sure|yes|no|nagode|👍|🙏|🔥|❤️)[!.?\s]*$",
     re.IGNORECASE,
 )
 
@@ -40,7 +40,7 @@ MENU_INQUIRY_KEYWORDS = (
 )
 
 ORDER_HINT_PATTERN = re.compile(
-    r"\b(\d+|one|two|three|four|five|six|ten|send|order|want|need|give me|deliver|shawarma|zobo|fries|platter|catering|event|wedding|mini\s*pack)\b",
+    r"\b(\d+|one|two|three|four|five|six|ten|send|order|want|need|give me|abeg|dan\s*allah|ina\s*son|kawo|zuwa|deliver|pickup|pick\s*up|shawarma|zobo|fries|platter|catering|event|wedding|mini\s*pack|kano|zaria|samaru|tarauni|kongo|hanwa|hotoro|buk|abu)\b",
     re.IGNORECASE,
 )
 
@@ -52,7 +52,12 @@ class TriageDecision:
     needs_human_review: bool = False
 
 
-def triage_incoming_message(raw_message: str, message_type: str = "text") -> TriageDecision:
+def triage_incoming_message(
+    raw_message: str,
+    message_type: str = "text",
+    *,
+    has_recent_context: bool = False,
+) -> TriageDecision:
     msg_type = (message_type or "text").lower()
     text = (raw_message or "").strip()
 
@@ -87,12 +92,17 @@ def triage_incoming_message(raw_message: str, message_type: str = "text") -> Tri
 
     # 5. Simple menu / price link requests (no explicit order quantities/items)
     has_menu_kw = any(kw in lower for kw in MENU_INQUIRY_KEYWORDS)
-    has_qty_or_catering = bool(re.search(r"\b(\d+|catering|wedding|event|deliver|send)\b", lower))
-    if has_menu_kw and not has_qty_or_catering:
+    has_qty_or_catering = bool(re.search(r"\b(\d+|catering|wedding|event|deliver|send|kawo)\b", lower))
+    if has_menu_kw and not has_qty_or_catering and not has_recent_context:
         return TriageDecision(code="RULE_MENU_LINK", reason="Simple menu/price/location inquiry")
 
-    # 6. Order or catering text -> forward to decoupled AI extractor
-    if ORDER_HINT_PATTERN.search(text) or len(text.split()) >= 4:
-        return TriageDecision(code="FORWARD_TO_AI", reason="Potential order or catering request")
+    # 6. Order, catering, or active multi-message follow-up (e.g. customer sending address separately)
+    if has_recent_context or ORDER_HINT_PATTERN.search(text) or len(text.split()) >= 4:
+        reason = (
+            "Follow-up message within active conversation window"
+            if has_recent_context
+            else "Potential order or catering request"
+        )
+        return TriageDecision(code="FORWARD_TO_AI", reason=reason)
 
     return TriageDecision(code="IGNORE_GREETING", reason="Unstructured short chatter")
